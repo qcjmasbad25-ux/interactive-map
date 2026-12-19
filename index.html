@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interactive Map – Palawan</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <h1>Interactive Map</h1>
+  <p class="sub">Tourist Spots of Palawan, Philippines</p>
+
+  <div class="filters" id="filters"></div>
+
+  <div class="layout">
+    <div class="panel">
+      <input id="search" type="search" placeholder="Search a tourist spot...">
+      <div class="tools">
+        <button id="locateBtn">📍 My location</button>
+        <button id="resetBtn">⟲ Reset view</button>
+      </div>
+      <ul id="list"></ul>
+    </div>
+    <div id="map"></div>
+  </div>
+
+  <!-- Leaflet first, then our own files (data before logic) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/script.js"></script>
+</body>
+</html>
