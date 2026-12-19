@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Map – Palawan</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Ubuntu", "Segoe UI", Arial, sans-serif; color: #fff;
+    background: linear-gradient(#b3e2f7, #4fb0e3); min-height: 100vh;
+  }
+  h1 { text-align: center; font-size: clamp(2.4rem, 8vw, 5.5rem); font-weight: 300;
+       margin: 10px 0 0; color: rgba(255,255,255,.8); }
+  .sub { text-align: center; margin: 0 0 14px; font-size: 1rem; }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 0 10px 14px; }
+  .pill { background: transparent; color: #fff; border: 2px solid #fff; border-radius: 30px;
+          padding: 8px 22px; font-size: 1rem; cursor: pointer; transition: .2s; }
+  .pill:hover { background: rgba(255,255,255,.25); }
+  .pill.active { background: #fff; color: #1b82bd; font-weight: 600; }
+  .layout { display: grid; grid-template-columns: 320px 1fr; gap: 14px;
+            max-width: 1200px; margin: 0 auto; padding: 0 14px 30px; }
+  .panel { background: rgba(255,255,255,.95); color: #234; border-radius: 16px; padding: 14px;
+           height: 560px; display: flex; flex-direction: column; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+  .panel input { width: 100%; padding: 10px 14px; border: 1px solid #b9d6e8; border-radius: 24px;
+                 font-size: 1rem; margin-bottom: 10px; }
+  .tools { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tools button { flex: 1; padding: 8px; border: 0; border-radius: 10px; background: #1b82bd;
+                  color: #fff; cursor: pointer; font-size: .85rem; }
+  .tools button:hover { background: #166b9c; }
+  #list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  #list li { padding: 10px; border-radius: 10px; cursor: pointer; border-bottom: 1px solid #e3eef5; }
+  #list li:hover, #list li.selected { background: #e4f3fc; }
+  #list .name { font-weight: 600; }
+  #list .meta { font-size: .8rem; color: #5a7a8c; }
+  #list .empty { color: #789; cursor: default; }
+  #map { height: 560px; border-radius: 16px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+  .marker { width: 34px; height: 34px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+            border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+  .marker span { display: block; transform: rotate(45deg); text-align: center; line-height: 28px; font-size: 15px; }
+  .popup h3 { margin: 0 0 4px; }
+  .popup p { margin: 4px 0; }
+  .popup a { color: #1b82bd; font-weight: 600; }
+  .popup img { display: none; }
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; }
+    .panel { height: 320px; }
+    #map { height: 420px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Interactive Map</h1>
+<p class="sub">Tourist Spots of Palawan, Philippines</p>
+
+<div class="filters" id="filters"></div>
+
+<div class="layout">
+  <div class="panel">
+    <input id="search" type="search" placeholder="Search a tourist spot...">
+    <div class="tools">
+      <button id="locateBtn">📍 My location</button>
+      <button id="resetBtn">⟲ Reset view</button>
+    </div>
+    <ul id="list"></ul>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* ============ DATA ============
+   Change this array (and START_VIEW) to use your own location.
+   Coordinates are approximate - check them on Google Maps. */
+const SPOTS = [
+  { id: 1, name: "Puerto Princesa Underground River", category: "Nature", icon: "🦇",
+    lat: 10.1672, lng: 118.9206,
+    desc: "A UNESCO World Heritage Site and one of the New 7 Wonders of Nature. Paddle through a long underground river with huge caverns." },
+  { id: 2, name: "El Nido Big Lagoon", category: "Beaches", icon: "🏝️",
+    lat: 11.2005, lng: 119.3110,
+    desc: "Emerald waters surrounded by towering limestone cliffs. Best explored by kayak on island-hopping Tour A." },
+  { id: 3, name: "Kayangan Lake, Coron", category: "Adventure", icon: "🤿",
+    lat: 11.9958, lng: 120.1669,
+    desc: "Often called the cleanest lake in Asia. Hike the viewpoint steps, then swim in crystal-clear water." },
+  { id: 4, name: "Nacpan Beach", category: "Beaches", icon: "🏖️",
+    lat: 11.3017, lng: 119.3950,
+    desc: "A long stretch of golden sand and calm waves, great for sunsets and a quieter beach day." },
+  { id: 5, name: "Honda Bay Island Hopping", category: "Adventure", icon: "⛵",
+    lat: 9.9667, lng: 118.8333,
+    desc: "Hop between Starfish Island, Luli Island and Cowrie Island for snorkeling and sandbars." },
+  { id: 6, name: "Port Barton", category: "Nature", icon: "🐢",
+    lat: 10.4083, lng: 119.1500,
+    desc: "A laid-back fishing village with calm bays, coral gardens and waterfalls nearby." },
+  { id: 7, name: "Baker's Hill / Plaza Cuartel Area", category: "Heritage", icon: "🏛️",
+    lat: 9.7392, lng: 118.7353,
+    desc: "Puerto Princesa city center: Plaza Cuartel recalls WWII history. Pair it with a city heritage walk." }
+];
+const START_VIEW = { center: [10.6, 119.3], zoom: 8 };
+const CATEGORY_COLORS = { Nature: "#43a047", Beaches: "#29b6f6", Adventure: "#fb8c00", Heritage: "#ab47bc" };
+
+/* ============ STATE ============ */
+let activeCategory = "All";
+let searchText = "";
+let userPos = null;
+let userMarker = null;
+const markers = {};   // id -> Leaflet marker
+
+/* ============ MAP SETUP ============ */
+const map = L.map("map").setView(START_VIEW.center, START_VIEW.zoom);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: "&copy; OpenStreetMap contributors"
+}).addTo(map);
+
+/* ============ FUNCTIONS ============ */
+
+// Haversine formula: distance in km between two coordinates
+function distanceKm(lat1, lng1, lat2, lng2) {
+  const R = 6371, rad = d => d * Math.PI / 180;
+  const dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function makeIcon(spot) {
+  return L.divIcon({
+    className: "",
+    html: `<div class="marker" style="background:${CATEGORY_COLORS[spot.category]}"><span>${spot.icon}</span></div>`,
+    iconSize: [34, 34], iconAnchor: [17, 34], popupAnchor: [0, -30]
+  });
+}
+
+function popupHTML(spot) {
+  let dist = "";
+  if (userPos) {
+    const d = distanceKm(userPos.lat, userPos.lng, spot.lat, spot.lng);
+    dist = `<p>📏 About ${d.toFixed(1)} km from you (straight line)</p>`;
+  }
+  const url = `https://www.google.com/maps/dir/?api=1&destination=${spot.lat},${spot.lng}`;
+  return `<div class="popup">
+    <h3>${spot.icon} ${spot.name}</h3>
+    <p><b>${spot.category}</b></p>
+    <p>${spot.desc}</p>${dist}
+    <p><a href="${url}" target="_blank" rel="noopener">Get directions on Google Maps ↗</a></p>
+  </div>`;
+}
+
+function getVisibleSpots() {
+  const q = searchText.trim().toLowerCase();
+  return SPOTS.filter(s =>
+    (activeCategory === "All" || s.category === activeCategory) &&
+    (q === "" || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q))
+  );
+}
+
+function renderMarkers(spots) {
+  Object.values(markers).forEach(m => map.removeLayer(m));
+  for (const key in markers) delete markers[key];
+  spots.forEach(spot => {
+    const m = L.marker([spot.lat, spot.lng], { icon: makeIcon(spot), title: spot.name }).addTo(map);
+    m.bindPopup(() => popupHTML(spot));
+    m.on("click", () => selectSpot(spot.id, false));   // EVENT: marker click
+    markers[spot.id] = m;
+  });
+}
+
+function renderList(spots) {
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  if (spots.length === 0) {
+    list.innerHTML = '<li class="empty">No spots found.</li>';
+    return;
+  }
+  spots.forEach(spot => {
+    const li = document.createElement("li");
+    li.dataset.id = spot.id;
+    const distText = userPos
+      ? ` • ${distanceKm(userPos.lat, userPos.lng, spot.lat, spot.lng).toFixed(1)} km away` : "";
+    li.innerHTML = `<div class="name">${spot.icon} ${spot.name}</div>
+                    <div class="meta">${spot.category}${distText}</div>`;
+    list.appendChild(li);
+  });
+}
+
+function renderFilters() {
+  const box = document.getElementById("filters");
+  const cats = ["All", ...new Set(SPOTS.map(s => s.category))];
+  box.innerHTML = "";
+  cats.forEach(cat => {
+    const b = document.createElement("button");
+    b.className = "pill" + (cat === activeCategory ? " active" : "");
+    b.textContent = cat;
+    b.addEventListener("click", () => setCategory(cat));   // EVENT: filter click
+    box.appendChild(b);
+  });
+}
+
+function setCategory(cat) {
+  activeCategory = cat;
+  renderFilters();
+  refresh(true);
+}
+
+function selectSpot(id, fly = true) {
+  const spot = SPOTS.find(s => s.id === id);
+  if (!spot) return;
+  document.querySelectorAll("#list li").forEach(li =>
+    li.classList.toggle("selected", Number(li.dataset.id) === id));
+  if (fly) {
+    map.flyTo([spot.lat, spot.lng], 13, { duration: 1.4 });
+    map.once("moveend", () => markers[id] && markers[id].openPopup());
+  }
+}
+
+function fitToSpots(spots) {
+  if (spots.length === 0) return;
+  const bounds = L.latLngBounds(spots.map(s => [s.lat, s.lng]));
+  map.flyToBounds(bounds, { padding: [50, 50], duration: 1 });
+}
+
+function refresh(fit = false) {
+  const spots = getVisibleSpots();
+  renderMarkers(spots);
+  renderList(spots);
+  if (fit) fitToSpots(spots);
+}
+
+function locateUser() {
+  if (!navigator.geolocation) { alert("Geolocation is not supported by your browser."); return; }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      if (userMarker) map.removeLayer(userMarker);
+      userMarker = L.circleMarker([userPos.lat, userPos.lng],
+        { radius: 9, color: "#fff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1 })
+        .addTo(map).bindPopup("You are here");
+      map.flyTo([userPos.lat, userPos.lng], 10);
+      refresh(false);
+    },
+    () => alert("Could not get your location. Please allow location access.")
+  );
+}
+
+function resetView() {
+  activeCategory = "All";
+  searchText = "";
+  document.getElementById("search").value = "";
+  renderFilters();
+  refresh(false);
+  map.flyTo(START_VIEW.center, START_VIEW.zoom);
+}
+
+/* ============ EVENTS ============ */
+document.getElementById("search").addEventListener("input", e => {   // typing in search box
+  searchText = e.target.value;
+  refresh(false);
+});
+
+document.getElementById("list").addEventListener("click", e => {     // click on list item
+  const li = e.target.closest("li[data-id]");
+  if (li) selectSpot(Number(li.dataset.id));
+});
+
+document.getElementById("locateBtn").addEventListener("click", locateUser);
+document.getElementById("resetBtn").addEventListener("click", resetView);
+
+map.on("click", e => {                                               // click on empty map
+  L.popup().setLatLng(e.latlng)
+    .setContent(`Lat: ${e.latlng.lat.toFixed(4)}<br>Lng: ${e.latlng.lng.toFixed(4)}`)
+    .openOn(map);
+});
+
+/* ============ START ============ */
+renderFilters();
+refresh(false);
+</script>
+</body>
+</html>
